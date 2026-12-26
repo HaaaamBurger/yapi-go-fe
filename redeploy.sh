@@ -21,7 +21,7 @@ load_env() {
 check_backend() {
   local url="${BACKEND_URL:-$DEFAULT_BACKEND_URL}/auth/me"
   local output
-  output="$(docker compose exec -T web wget -S -O /dev/null --timeout=5 "$url" 2>&1 || true)"
+  output="$(docker compose exec -T yapi-go-fe wget -S -O /dev/null --timeout=5 "$url" 2>&1 || true)"
 
   if grep -q "HTTP/" <<<"$output"; then
     echo "Backend reachable at $url"
@@ -34,7 +34,7 @@ check_backend() {
 load_env
 git pull --ff-only
 docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK"
-docker compose up -d --build web
+docker compose up -d --build --remove-orphans yapi-go-fe
 docker image prune -f
-docker compose ps web
+docker compose ps yapi-go-fe
 check_backend

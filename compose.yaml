@@ -2,14 +2,15 @@
 # the backend answers there as yapi-go-be:8080.
 # Start the backend first, then: docker compose up --build
 services:
-  web:
+  yapi-go-fe:
     build:
       context: .
       args:
         BACKEND_URL: ${BACKEND_URL:-http://yapi-go-be:8080}
-    image: kids-english:latest
+    image: yapi-go-fe:latest
+    container_name: yapi-go-fe
     ports:
-      - "${APP_PORT:-5555}:5555"
+      - "${APP_PORT:-5555}:3000"
     networks:
       - yapigo
     restart: unless-stopped
