@@ -6,6 +6,13 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+# Bash reads a script as it runs, so after the pull the rest would still come from the old copy:
+# pull first, then start the updated script.
+if [ "${1:-}" != "--pulled" ]; then
+  git pull --ff-only
+  exec bash "./$(basename "$0")" --pulled
+fi
+
 readonly NETWORK=yapigo
 readonly DEFAULT_BACKEND_URL=http://yapi-go-be:8080
 
@@ -32,7 +39,6 @@ check_backend() {
 }
 
 load_env
-git pull --ff-only
 docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK"
 docker compose up -d --build --remove-orphans yapi-go-fe
 docker image prune -f

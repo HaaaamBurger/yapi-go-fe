@@ -1,6 +1,3 @@
-# Both composes join the external "yapigo" network (once per host: docker network create yapigo);
-# the backend answers there as yapi-go-be:8080.
-# Start the backend first, then: docker compose up --build
 services:
   yapi-go-fe:
     build:
@@ -9,12 +6,16 @@ services:
         BACKEND_URL: ${BACKEND_URL:-http://yapi-go-be:8080}
     image: yapi-go-fe:latest
     container_name: yapi-go-fe
+    restart: unless-stopped
+    # Open on the host's port until there is a domain; then Caddy takes over and this becomes 127.0.0.1-only.
     ports:
       - "${APP_PORT:-5555}:3000"
     networks:
+      - default
       - yapigo
-    restart: unless-stopped
 
+# Shared with the backend (yapi-go-be) and Caddy, which reach each other here by name.
+# Create it once per host: docker network create yapigo
 networks:
   yapigo:
     external: true

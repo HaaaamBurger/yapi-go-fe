@@ -1,30 +1,32 @@
-# syntax=docker/dockerfile:1
-
-FROM node:22-alpine AS base
+FROM node:24-alpine AS deps
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
-
-FROM base AS deps
 COPY package.json package-lock.json ./
 RUN npm ci
 
-FROM base AS builder
-# The /be/* rewrite to the backend is written into the build (routes-manifest), so the backend's
-# address is needed here, not only when the container runs.
-ARG BACKEND_URL=http://yapi-go-be:8080
-ENV BACKEND_URL=$BACKEND_URL
+FROM node:24-alpine AS builder
+WORKDIR /app
+
+# The /be/* rewrite to the backend is baked in at build time.
+ARG BACKEND_URL
+ENV BACKEND_URL=$BACKEND_URL \
+    NEXT_TELEMETRY_DISABLED=1
+
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-FROM base AS runner
+FROM node:24-alpine AS runner
+WORKDIR /app
+
 ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
-RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs nextjs
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-USER nextjs
+
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+
+USER node
 EXPOSE 3000
 CMD ["node", "server.js"]
