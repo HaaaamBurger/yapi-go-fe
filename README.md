@@ -48,6 +48,8 @@ Both composes join the external `yapigo` network, where the backend answers as `
 docker compose up --build
 ```
 
+On the server, `./redeploy.sh` (here and in `yapi-go-be`) pulls the latest code, creates the `yapigo` network if missing and rebuilds the container; the frontend's script also checks that the container reaches the backend.
+
 `BACKEND_URL` is a build argument (default `http://yapi-go-be:8080`): Next writes the `/be/*` rewrite into the build, so changing it means rebuilding the image. For a local http run the backend needs `FRONTEND_URL=http://localhost:5555`, `CORS_ALLOWED_ORIGINS=http://localhost:5555`, `AUTH_COOKIE_PATH_PREFIX=/be` and `AUTH_COOKIE_SECURE=false`.
 
 ## Learn More
