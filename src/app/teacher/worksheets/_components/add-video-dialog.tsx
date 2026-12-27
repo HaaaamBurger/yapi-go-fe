@@ -18,6 +18,7 @@ import {
   isWorksheetSection,
   WORKSHEET_SECTIONS,
 } from "@/lib/worksheets";
+import { randomId } from "@/lib/random-id";
 
 type Source = "link" | "file";
 type Step = "form" | "publish";
@@ -79,7 +80,7 @@ export const AddVideoDialog = ({
     if (problem) return;
     setBusy(true);
     try {
-      const id = crypto.randomUUID();
+      const id = randomId();
       const stored =
         source === "file" && file ? await storeVideoFile(file) : { url: link.trim() };
       const video = saveVideo({

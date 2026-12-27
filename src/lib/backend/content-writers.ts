@@ -14,10 +14,14 @@ export const settingsWriter = writer<TeacherSettings>({
   remove: async () => undefined,
 });
 
+export const bookBody = (item: Omit<OwnBook, "id"> & { id?: string }) => ({
+  data: omit(item, "id"),
+});
+
 export const bookWriter = writer<OwnBook>({
   items: (state) => state.books,
   key: (item) => item.id,
-  save: (item) => put(BACKEND_PATHS.book(item.id), { data: omit(item, "id") }),
+  save: (item) => put(BACKEND_PATHS.book(item.id), bookBody(item)),
   remove: (item) => remove(BACKEND_PATHS.book(item.id)),
 });
 

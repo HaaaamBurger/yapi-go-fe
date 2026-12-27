@@ -58,12 +58,12 @@ export const PhotoHomework = ({ lesson, studentId }: PhotoHomeworkProps) => {
   };
 
   const send = () => {
-    submitPhotos({
+    void submitPhotos({
       lessonId: lesson.id,
       groupId: lesson.groupId,
       studentId,
       photoIds,
-    });
+    }).catch(() => undefined);
     setPhotoIds([]);
     setEditing(false);
   };

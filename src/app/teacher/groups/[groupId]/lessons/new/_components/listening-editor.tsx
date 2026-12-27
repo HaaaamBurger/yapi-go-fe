@@ -34,6 +34,7 @@ import {
   useTeacherState,
 } from "@/lib/teacher-store";
 import { emojiForWord } from "@/lib/word-emoji";
+import { randomId } from "@/lib/random-id";
 
 /** Pictures live inside the lesson itself, so they are kept small (about 15–25 KB). */
 const ITEM_PICTURE_SIDE = 360;
@@ -393,7 +394,7 @@ const ItemsFields = ({ items, onChange }: ItemsFieldsProps) => (
       <Button
         variant="secondary"
         onClick={() =>
-          onChange([...items, { id: crypto.randomUUID(), sentence: "" }])
+          onChange([...items, { id: randomId(), sentence: "" }])
         }
         className="self-start px-4 py-2 text-base"
       >

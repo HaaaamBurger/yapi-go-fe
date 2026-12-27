@@ -27,6 +27,7 @@ import {
   type VideoStopTask,
 } from "@/lib/video-quiz";
 import type { ClassRoom } from "./class-room";
+import { randomId } from "@/lib/random-id";
 
 /*
   «Дивись і відповідай» for the whole class: the video plays on the teacher's screen, pauses at every
@@ -85,7 +86,7 @@ export const LiveVideo = ({
   const [task, setTask] = useState<AskTask | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
   const [broken, setBroken] = useState(false);
-  const [gameId] = useState(() => crypto.randomUUID().slice(0, 8));
+  const [gameId] = useState(() => randomId().slice(0, 8));
   // The refs are for the player's callbacks, the state for the screen.
   const askedRef = useRef(new Set<string>());
   const phaseRef = useRef<Phase>("watch");

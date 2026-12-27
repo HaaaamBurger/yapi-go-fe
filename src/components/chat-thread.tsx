@@ -55,7 +55,7 @@ export const ChatThread = ({
     event?.preventDefault();
     const text = draft.trim();
     if (!text) return;
-    sendChatMessage({ studentId, groupId, from: me, text });
+    void sendChatMessage({ studentId, groupId, from: me, text }).catch(() => undefined);
     setDraft("");
   };
 

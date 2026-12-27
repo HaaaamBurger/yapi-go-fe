@@ -4,7 +4,7 @@ import { nextLessonDates } from "@/lib/schedule";
 import { localDay } from "@/lib/student-stats";
 import type { GameId } from "@/lib/catalog/games";
 import {
-  appendRecords,
+  importRecords,
   newId,
   removeGroup,
   removeStudent,
@@ -41,8 +41,9 @@ const DEMO_INVITE_CODE = "DEMO00";
 /** The demo child joined this many days before it was added. */
 const DEMO_JOINED_DAYS_AGO = 70;
 
+/** Demo groups created before the backend gave out invite codes still carry the old fixed one. */
 export const isDemoGroup = (group?: Group) =>
-  group?.inviteCode === DEMO_INVITE_CODE;
+  group?.isDemo === true || group?.inviteCode === DEMO_INVITE_CODE;
 
 /** The demo group is dated this many days before the demo child was added. */
 const DEMO_GROUP_DAYS_AGO = 30;
@@ -82,7 +83,7 @@ export const fillDemoFeedback = (
     scores: { grammar: 4, listening: 5, speaking: 5, words: 4 },
     repeatWords: words.slice(0, 3),
   };
-  appendRecords({
+  void importRecords({
     groups: [],
     lessons: [],
     students: [],
@@ -101,11 +102,11 @@ export const fillDemoFeedback = (
         createdAt: new Date().toISOString(),
       },
     ],
-  });
+  }).catch(() => undefined);
 };
 
-/** Adds the demo group with one child and returns the child's id. */
-export const addDemoChild = () => {
+/** Adds the demo group with one child (the backend creates them) and returns the child's id. */
+export const addDemoChild = async () => {
   const groupId = newId();
   const studentId = newId();
   const lessonNow = newId();
@@ -143,10 +144,11 @@ export const addDemoChild = () => {
   // teacher's stars, two tests, and weekly homework — mostly on time, one late, one missed.
   const history = demoHistory(studentId, groupId);
 
-  appendRecords({
+  const ids = await importRecords({
     groups: [
       {
         id: groupId,
+        isDemo: true,
         name: "Sunny Bees (тест)",
         studentCount: 1,
         worldId: "blocks",
@@ -293,7 +295,7 @@ export const addDemoChild = () => {
     ],
   });
 
-  return studentId;
+  return ids.get(studentId) ?? studentId;
 };
 
 /* ───────────── Demo history ───────────── */
@@ -489,7 +491,7 @@ export const fillDemoHistory = (studentId: string, groupId: string) => {
   if (filledHistory.has(studentId)) return;
   filledHistory.add(studentId);
   const history = demoHistory(studentId, groupId);
-  appendRecords({
+  void importRecords({
     groups: [],
     students: [],
     practices: [],
@@ -497,7 +499,7 @@ export const fillDemoHistory = (studentId: string, groupId: string) => {
     lessons: history.lessons,
     completions: history.completions,
     feedback: history.feedback,
-  });
+  }).catch(() => undefined);
 };
 
 /* ───────────── This week ───────────── */
@@ -539,7 +541,7 @@ export const fillDemoThisWeek = (
   const homeworkId = newId();
   const games: GameId[] = ["listen-and-choose", "word-order", "quiz"];
 
-  appendRecords({
+  void importRecords({
     groups: [],
     students: [],
     practices: [],
@@ -615,5 +617,5 @@ export const fillDemoThisWeek = (
         finishedAt: at(day + back, 18).toISOString(),
       })),
     ],
-  });
+  }).catch(() => undefined);
 };

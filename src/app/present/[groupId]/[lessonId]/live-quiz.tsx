@@ -32,6 +32,7 @@ import { addPractice, type GameResult, type Lesson } from "@/lib/teacher-store";
 import { matchesAnswer } from "@/lib/video-quiz";
 import { lessonWordsFor } from "@/lib/word-groups";
 import type { ClassRoom } from "./class-room";
+import { randomId } from "@/lib/random-id";
 
 const DEFAULT_ROUNDS = 8;
 const DEFAULT_LAVA_SECONDS = 10;
@@ -172,7 +173,7 @@ export const LiveQuiz = ({ lesson, classPlayers, room, kind, topicId, onFinish }
   const isRight = (choice: string | undefined, answer: string) =>
     choice !== undefined && isRightChoice(kind, choice, answer);
   const newGame = () => ({
-    id: crypto.randomUUID().slice(0, 8),
+    id: randomId().slice(0, 8),
     questions: isForm
       ? formQuestions(lesson, rounds)
       : kind === "order"
@@ -272,14 +273,14 @@ export const LiveQuiz = ({ lesson, classPlayers, room, kind, topicId, onFinish }
       const mistakes = asked
         .filter((item) => !isRight(answers[questions.indexOf(item)]?.[player.id], item.target.term))
         .map(wordOf);
-      addPractice({
+      void addPractice({
         studentId: player.id,
         groupId: lesson.groupId,
         lessonId: lesson.id,
         source: "live",
         words: [...new Set(asked.map(wordOf))],
         mistakes: [...new Set(mistakes)],
-      });
+      }).catch(() => undefined);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isRight only depends on kind
   }, [phase, game.id, isGrammar, kind, classPlayers, questions, answers, lesson.groupId, lesson.id]);

@@ -174,7 +174,7 @@ const Practice = ({
       setGameIndex(gameIndex + 1);
       return;
     }
-    addPractice({
+    void addPractice({
       studentId,
       groupId,
       words: items.map((item) => item.term),
@@ -186,7 +186,7 @@ const Practice = ({
       }),
       mistakes: [...new Set(next.flatMap((item) => item.mistakes))],
       durationMs: Date.now() - startedAt.current,
-    });
+    }).catch(() => undefined);
     setPhase("done");
   };
 

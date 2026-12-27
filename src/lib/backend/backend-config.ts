@@ -1,6 +1,7 @@
 /*
-  The app's own backend (yapi-go-be) keeps all data. The browser calls it through this app's /be/*
-  rewrite, so its HttpOnly session cookies belong to this site.
+  The app's own backend (yapi-go-be) keeps all data and gives every new row its id (POST to a
+  collection path); later changes go to the row's own path (PUT). The browser calls it through
+  this app's /be/* rewrite, so its HttpOnly session cookies belong to this site.
 */
 
 export const BACKEND_PREFIX = "/be";
@@ -24,6 +25,15 @@ export const BACKEND_PATHS = {
   join: "/join",
   claim: "/claim",
   myAvatar: "/students/me/avatar",
+  groups: "/groups",
+  students: "/students",
+  lessons: "/lessons",
+  messages: "/messages",
+  books: "/books",
+  completions: "/completions",
+  practices: "/practices",
+  legendaries: "/legendaries",
+  photoSubmissions: "/photo-submissions",
   group: (id: string) => `/groups/${id}`,
   student: (id: string) => `/students/${id}`,
   studentLink: (id: string) => `/students/${id}/link`,

@@ -3,7 +3,7 @@
 import { BookOpen, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Field, TextInput } from "@/components/ui/field";
@@ -11,8 +11,7 @@ import { allBooks, isOwnBook, type Book } from "@/lib/catalog/books";
 import { cn } from "@/lib/cn";
 import { DeleteBookButton } from "./_components/delete-book-button";
 import {
-  newId,
-  saveBook,
+  addBook,
   setBookHidden,
   useIsClient,
   useTeacherState,
@@ -32,6 +31,8 @@ const BooksPage = () => {
   const isClient = useIsClient();
   const router = useRouter();
   const [title, setTitle] = useState("");
+  // The backend creates the book: a second click while it does must not create another one.
+  const isCreating = useRef(false);
   const [error, setError] = useState<string>();
 
   if (!isClient) return null;
@@ -46,7 +47,7 @@ const BooksPage = () => {
     );
   const hiddenBooks = everything.filter((book) => hidden.has(book.id));
 
-  const addBook = (event: FormEvent) => {
+  const createBook = (event: FormEvent) => {
     event.preventDefault();
     const name = title.trim();
     if (!name) {
@@ -54,14 +55,14 @@ const BooksPage = () => {
       document.getElementById("new-book-title")?.focus();
       return;
     }
-    const id = `own-${newId()}`;
-    saveBook({
-      id,
-      title: name,
-      units: [],
-      createdAt: new Date().toISOString(),
-    });
-    router.push(`/teacher/books/${id}`);
+    if (isCreating.current) return;
+
+    isCreating.current = true;
+    addBook({ title: name, units: [] })
+      .then((book) => router.push(`/teacher/books/${book.id}`))
+      .catch(() => {
+        isCreating.current = false;
+      });
   };
 
   return (
@@ -85,7 +86,7 @@ const BooksPage = () => {
         ))}
         <li>
           <form
-            onSubmit={addBook}
+            onSubmit={createBook}
             noValidate
             className="flex h-full min-h-72 flex-col justify-center gap-4 rounded-card border-2 border-dashed border-line-control bg-surface-card/60 p-6"
           >

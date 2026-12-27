@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -331,6 +331,8 @@ const LessonFormBody = ({
   startWorksheetId,
 }: LessonFormBodyProps) => {
   const router = useRouter();
+  // The backend creates the lesson: a second click while it does must not create another one.
+  const isCreating = useRef(false);
   const { books: ownBooks } = useTeacherState();
   const book = findBook(group.bookId, ownBooks);
   const upcomingLessonDates = nextLessonDates(
@@ -862,9 +864,20 @@ const LessonFormBody = ({
             grammarTitles.length > 0,
           ),
     };
-    if (editing && source) updateLesson(source.id, lesson);
-    else addLesson(lesson);
-    router.push(`/teacher/groups/${group.id}`);
+    const groupPath = `/teacher/groups/${group.id}`;
+    if (editing && source) {
+      updateLesson(source.id, lesson);
+      router.push(groupPath);
+      return;
+    }
+    if (isCreating.current) return;
+
+    isCreating.current = true;
+    addLesson(lesson)
+      .then(() => router.push(groupPath))
+      .catch(() => {
+        isCreating.current = false;
+      });
   };
 
   // A ready lesson of the catalog («ready-winter» → «winter»): it can also be shown as it is, without saving.

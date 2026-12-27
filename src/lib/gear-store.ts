@@ -8,6 +8,7 @@
 import { GEAR_SLOTS, findGearItem, type GearItemId, type GearSlot } from "./gear-cards";
 import type { GearUpgrade } from "./gear-upgrades";
 import { readTeacherState, setGearState, useTeacherState } from "./teacher-store";
+import { randomId } from "./random-id";
 
 export type Outfit = Partial<Record<GearSlot, GearItemId>>;
 
@@ -132,7 +133,7 @@ export const offerTrade = (studentId: string, itemId: GearItemId, friendId: stri
     ...state,
     offers: [
       ...state.offers.filter((offer) => offer.itemId !== itemId),
-      { id: crypto.randomUUID(), itemId, friendId, createdAt: new Date().toISOString() },
+      { id: randomId(), itemId, friendId, createdAt: new Date().toISOString() },
     ],
   }));
 

@@ -12,6 +12,7 @@ import {
 import { useState, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/cn";
 import type { Group } from "@/lib/teacher-store";
+import { copyText } from "@/lib/copy-text";
 
 type InviteDialogProps = {
   dialogRef: RefObject<HTMLDialogElement | null>;
@@ -37,7 +38,7 @@ export const InviteDialog = ({
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(inviteUrl);
+      await copyText(inviteUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {

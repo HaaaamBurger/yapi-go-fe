@@ -13,6 +13,7 @@ import {
   type LessonVideo,
   type VideoTask,
 } from "@/lib/video-quiz";
+import { randomId } from "@/lib/random-id";
 
 const OPTION_COUNT = 3;
 const KIND_TITLES: Record<VideoTask["kind"], string> = {
@@ -22,7 +23,7 @@ const KIND_TITLES: Record<VideoTask["kind"], string> = {
 };
 
 const newTask = (kind: VideoTask["kind"]): VideoTask => {
-  const id = crypto.randomUUID();
+  const id = randomId();
   if (kind === "gaps") return { id, kind, text: "" };
   const base = {
     id,

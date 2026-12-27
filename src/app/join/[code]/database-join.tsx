@@ -11,6 +11,7 @@ import { STUDENT_AVATAR_PRESETS as STUDENT_AVATARS } from "@/lib/catalog/avatars
 import { cn } from "@/lib/cn";
 import type { GroupAvatarChoice } from "@/lib/teacher-store";
 import { JOIN_ERRORS, joinErrorMessage } from "./join-errors";
+import { copyText } from "@/lib/copy-text";
 
 const NAME_MAX = 20;
 
@@ -118,9 +119,9 @@ export const DatabaseJoin = () => {
             <button
               type="button"
               onClick={() => {
-                void navigator.clipboard
-                  .writeText(link)
-                  .then(() => setCopied(true));
+                void copyText(link)
+                  .then(() => setCopied(true))
+                  .catch(() => setCopied(false));
               }}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-card px-3 py-1.5 text-sm font-bold text-ink-brand hover:bg-brand-100 focus-visible:outline-none focus-visible:shadow-focus"
             >

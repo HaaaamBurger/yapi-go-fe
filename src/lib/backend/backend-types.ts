@@ -10,7 +10,12 @@ export type AccountResponse = {
   studentId: string | null;
 };
 
-export type GroupResponse = { id: string; data: JsonObject; createdAt: string };
+export type GroupResponse = {
+  id: string;
+  inviteCode: string;
+  data: JsonObject;
+  createdAt: string;
+};
 export type StudentResponse = {
   id: string;
   groupId: string;

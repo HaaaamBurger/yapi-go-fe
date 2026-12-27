@@ -6,6 +6,7 @@ import type {
   UnitSection,
   VocabItem,
 } from "./teacher-store";
+import { randomId } from "./random-id";
 
 /*
   Reads what a teacher pastes from her book: the contents page and the word list at the back.
@@ -188,7 +189,7 @@ export const unitIdFor = (bookId: string, number: number) =>
 export const unitTitleFor = (number: number) =>
   number === 0 ? "Get started" : `Unit ${number}`;
 
-const createId = () => crypto.randomUUID();
+const createId = () => randomId();
 
 /** "1.10" comes after "1.9": compares the unit and lesson numbers, not the text. */
 const byCode = (a: UnitSection, b: UnitSection) => {

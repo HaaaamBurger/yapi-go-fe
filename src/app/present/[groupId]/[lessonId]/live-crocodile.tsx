@@ -15,6 +15,7 @@ import { speakEnglish } from "@/lib/speak";
 import type { GameResult, Lesson } from "@/lib/teacher-store";
 import { lessonWordsFor } from "@/lib/word-groups";
 import type { ClassRoom } from "./class-room";
+import { randomId } from "@/lib/random-id";
 
 const DEFAULT_ROUNDS = 8;
 const ACTING_SECONDS = 60;
@@ -66,7 +67,7 @@ export const LiveCrocodile = ({ mode = "crocodile", lesson, classPlayers, room, 
   const words = lessonWordsFor(lesson, topicId);
   const rounds = lesson.gameSettings?.[mode]?.rounds ?? DEFAULT_ROUNDS;
   const [game] = useState(() => ({
-    id: crypto.randomUUID().slice(0, 8),
+    id: randomId().slice(0, 8),
     words: shuffle(words).slice(0, Math.min(rounds, words.length)),
   }));
   const [index, setIndex] = useState(0);

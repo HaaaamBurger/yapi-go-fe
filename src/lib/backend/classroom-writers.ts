@@ -21,28 +21,49 @@ const notesOf = (state: TeacherState): Note[] =>
     (item.studentNotes ?? []).map((note) => ({ ...note, lessonId: item.lessonId })),
   );
 
-/** A student the teacher added gets their personal link from the backend. */
+/** What the backend stores for a group; the invite code is its own and never sent. */
+export const groupBody = (item: Omit<Group, "id" | "inviteCode"> & Partial<Pick<Group, "id" | "inviteCode">>) => ({
+  name: item.name,
+  studentCount: item.studentCount,
+  avatar: item.avatar ?? null,
+  data: omit(item, "id", "inviteCode"),
+});
+
+export const studentBody = (item: Omit<Student, "id"> & { id?: string }) => ({
+  groupId: item.groupId,
+  name: item.name,
+  avatar: item.avatar ?? null,
+  joinedAt: item.joinedAt,
+});
+
+export const lessonBody = (item: Omit<Lesson, "id"> & { id?: string }) => ({
+  groupId: item.groupId,
+  createdAt: item.createdAt,
+  data: omit(item, "id", "groupId", "createdAt"),
+});
+
+export const chatMessageBody = (item: Omit<ChatMessage, "id"> & { id?: string }) => ({
+  studentId: item.studentId,
+  author: item.from,
+  text: item.text,
+  sentAt: item.sentAt,
+  readAt: item.readAt ?? null,
+});
+
+/** A renewed personal link comes back from the backend and is put into the screen state. */
 const saveStudent = async (item: Student) => {
-  const saved = await backendRequest<StudentResponse>(BACKEND_PATHS.student(item.id), "PUT", {
-    groupId: item.groupId,
-    name: item.name,
-    avatar: item.avatar ?? null,
-    joinedAt: item.joinedAt,
-  });
+  const saved = await backendRequest<StudentResponse>(
+    BACKEND_PATHS.student(item.id),
+    "PUT",
+    studentBody(item),
+  );
   if (saved.linkToken !== item.linkToken) setStudentLinkToken(item.id, saved.linkToken);
 };
 
 export const groupWriter = writer<Group>({
   items: (state) => state.groups,
   key: (item) => item.id,
-  save: (item) =>
-    put(BACKEND_PATHS.group(item.id), {
-      name: item.name,
-      inviteCode: item.inviteCode,
-      studentCount: item.studentCount,
-      avatar: item.avatar ?? null,
-      data: omit(item, "id"),
-    }),
+  save: (item) => put(BACKEND_PATHS.group(item.id), groupBody(item)),
   remove: (item) => remove(BACKEND_PATHS.group(item.id)),
 });
 
@@ -56,12 +77,7 @@ export const studentWriter = writer<Student>({
 export const lessonWriter = writer<Lesson>({
   items: (state) => state.lessons,
   key: (item) => item.id,
-  save: (item) =>
-    put(BACKEND_PATHS.lesson(item.id), {
-      groupId: item.groupId,
-      createdAt: item.createdAt,
-      data: omit(item, "id", "groupId", "createdAt"),
-    }),
+  save: (item) => put(BACKEND_PATHS.lesson(item.id), lessonBody(item)),
   remove: (item) => remove(BACKEND_PATHS.lesson(item.id)),
 });
 
@@ -91,14 +107,7 @@ export const noteWriter = writer<Note>({
 export const chatMessageWriter = writer<ChatMessage>({
   items: (state) => state.messages ?? [],
   key: (item) => item.id,
-  save: (item) =>
-    put(BACKEND_PATHS.chatMessage(item.id), {
-      studentId: item.studentId,
-      author: item.from,
-      text: item.text,
-      sentAt: item.sentAt,
-      readAt: item.readAt ?? null,
-    }),
+  save: (item) => put(BACKEND_PATHS.chatMessage(item.id), chatMessageBody(item)),
   remove: (item) => remove(BACKEND_PATHS.chatMessage(item.id)),
 });
 

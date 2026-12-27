@@ -23,6 +23,7 @@ import type { Group, TeacherState } from "@/lib/teacher-store";
 import { Panel } from "./dashboard-sections";
 import { localDay, weekPlan, type WeekDay } from "./dashboard-stats";
 import { GROUP_COLORS, type GroupColor } from "./group-colors";
+import { randomId } from "@/lib/random-id";
 
 /** Height of one hour in the grid, px. */
 const HOUR_PX = 50;
@@ -621,7 +622,7 @@ const NoteDialog = ({ dialogRef, draft, days }: NoteDialogProps) => {
               return;
             }
             saveTeacherNote({
-              id: draft.id ?? crypto.randomUUID(),
+              id: draft.id ?? randomId(),
               text,
               date,
               time: String(data.get("time") ?? ""),

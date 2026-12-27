@@ -3,7 +3,16 @@
 import { notFound, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { CHRISTMAS_TOPIC, christmasLessonContent } from "@/lib/catalog/christmas-lesson";
-import { addGroup, addLesson, updateLesson, useIsClient, useTeacherState, type NewLesson } from "@/lib/teacher-store";
+import {
+  addGroup,
+  addLesson,
+  updateLesson,
+  useIsClient,
+  useTeacherState,
+  type Group,
+  type Lesson,
+  type NewLesson,
+} from "@/lib/teacher-store";
 
 const DEMO_GROUP_NAME = "Демо: Christmas";
 const DEMO_TOPIC = CHRISTMAS_TOPIC;
@@ -21,6 +30,34 @@ const demoHomework = (groupId: string): NewLesson => ({
   note: "Draw your Christmas tree and write 3 sentences.",
 });
 
+const findOrCreateDemoGroup = async (groups: Group[]) =>
+  groups.find((item) => item.name === DEMO_GROUP_NAME) ??
+  addGroup({
+    name: DEMO_GROUP_NAME,
+    studentCount: 2,
+    worldId: "blocks",
+    bookId: "go-getter-3",
+    currentLevel: "A1",
+    targetLevel: "A2",
+  });
+
+/** Creates (or refreshes) the demo group, lesson and homework and returns the lesson's class-screen path. */
+const openDemoLesson = async (groups: Group[], lessons: Lesson[]) => {
+  const group = await findOrCreateDemoGroup(groups);
+  const existing = lessons.find(
+    (item) => item.groupId === group.id && item.kind === "lesson" && item.topic.startsWith("Christmas"),
+  );
+  // An older demo lesson gets the newest demo content (e.g. the song).
+  if (existing) updateLesson(existing.id, demoLesson(group.id));
+  const lesson = existing ?? (await addLesson(demoLesson(group.id)));
+
+  if (!lessons.some((item) => item.groupId === group.id && item.kind === "homework")) {
+    await addLesson(demoHomework(group.id));
+  }
+
+  return `/present/${group.id}/${lesson.id}`;
+};
+
 /**
  * Dev only: puts a ready Christmas lesson into the teacher's own browser (once) and opens it on the class screen,
  * so the slides can be checked without building a lesson by hand.
@@ -35,26 +72,9 @@ const DemoLessonOpener = () => {
   useEffect(() => {
     if (!isClient || isStarted.current) return;
     isStarted.current = true;
-    const group =
-      groups.find((item) => item.name === DEMO_GROUP_NAME) ??
-      addGroup({
-        name: DEMO_GROUP_NAME,
-        studentCount: 2,
-        worldId: "blocks",
-        bookId: "go-getter-3",
-        currentLevel: "A1",
-        targetLevel: "A2",
-      });
-    const existing = lessons.find(
-      (item) => item.groupId === group.id && item.kind === "lesson" && item.topic.startsWith("Christmas"),
-    );
-    // An older demo lesson gets the newest demo content (e.g. the song).
-    if (existing) updateLesson(existing.id, demoLesson(group.id));
-    const lesson = existing ?? addLesson(demoLesson(group.id));
-    if (!lessons.some((item) => item.groupId === group.id && item.kind === "homework")) {
-      addLesson(demoHomework(group.id));
-    }
-    router.replace(`/present/${group.id}/${lesson.id}`);
+    void openDemoLesson(groups, lessons)
+      .then((href) => router.replace(href))
+      .catch(() => undefined);
     // Runs once the browser state is in: the store changes it makes must not run it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isClient]);

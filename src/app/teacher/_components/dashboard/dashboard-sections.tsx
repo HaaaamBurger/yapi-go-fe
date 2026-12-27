@@ -43,6 +43,7 @@ import {
   type StudentScore,
   type Todo,
 } from "./dashboard-stats";
+import { randomId } from "@/lib/random-id";
 
 /** Card shell shared by the dashboard blocks. */
 export const Panel = ({
@@ -564,7 +565,7 @@ const TaskDialog = ({ dialogRef, draft, groups }: TaskDialogProps) => {
               PRIORITIES.find((item) => item === data.get("priority")) ??
               "normal";
             saveTeacherTask({
-              id: draft.id || crypto.randomUUID(),
+              id: draft.id || randomId(),
               text,
               priority,
               ...(groupId ? { groupId } : {}),

@@ -69,6 +69,31 @@ export const useSyncStatus = () =>
     () => status,
   );
 
+let pendingCreates = 0;
+
+/**
+ * Shows a create (a POST that gets its id from the backend) in the same saving status as the
+ * diff pushes; a failure stays visible and is passed on to the caller.
+ */
+export const trackCreate = async <T>(create: Promise<T>): Promise<T> => {
+  pendingCreates += 1;
+  setStatus({ kind: "saving" });
+
+  try {
+    const created = await create;
+    pendingCreates -= 1;
+    if (pendingCreates === 0) setStatus({ kind: "saved" });
+    return created;
+  } catch (error) {
+    pendingCreates -= 1;
+    setStatus({ kind: "error", message: errorMessageOf(error) });
+    throw error;
+  }
+};
+
+const errorMessageOf = (error: unknown) =>
+  error instanceof Error ? error.message : "невідома помилка";
+
 let retryLast: (() => void) | null = null;
 
 /** Tries again to save whatever didn't reach the backend. */
@@ -105,10 +130,7 @@ export const createPusher = (role: SyncRole, initial: TeacherState) => {
       })
       .catch((error: unknown) => {
         pending -= 1;
-        setStatus({
-          kind: "error",
-          message: error instanceof Error ? error.message : "невідома помилка",
-        });
+        setStatus({ kind: "error", message: errorMessageOf(error) });
       });
   };
   return Object.assign(push, {
@@ -118,6 +140,10 @@ export const createPusher = (role: SyncRole, initial: TeacherState) => {
     /** Fresh rows from the backend are already saved: diff the next change against them. */
     adopt: (results: ChildResults) => {
       confirmed = { ...confirmed, ...results };
+    },
+    /** A row the backend just created (and gave its id): already saved, so no diff pushes it again. */
+    confirm: (update: (state: TeacherState) => TeacherState) => {
+      confirmed = update(confirmed);
     },
   });
 };

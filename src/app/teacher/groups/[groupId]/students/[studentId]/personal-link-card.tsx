@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { useAuth } from "@/lib/auth-session";
 import { personalLinkFor, renewStudentLink } from "@/lib/student-links";
 import type { Student } from "@/lib/teacher-store";
+import { copyText } from "@/lib/copy-text";
 
 /** The child's personal link: copy it for the child or parents, or make a new one if it was lost. */
 export const PersonalLinkCard = ({ student }: { student: Student }) => {
@@ -56,9 +57,9 @@ export const PersonalLinkCard = ({ student }: { student: Student }) => {
             variant="secondary"
             className="shrink-0 px-4 py-1.5 text-sm"
             onClick={() =>
-              void navigator.clipboard
-                .writeText(link)
+              void copyText(link)
                 .then(() => setCopied(true))
+                .catch(() => setCopied(false))
             }
           >
             <Copy aria-hidden="true" className="size-4" strokeWidth={2.25} />

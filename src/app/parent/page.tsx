@@ -108,7 +108,11 @@ const DemoChildButton = () => {
       <Button
         variant="secondary"
         className="mt-3 px-4 py-2 text-sm"
-        onClick={() => router.push(parentHref(addDemoChild()))}
+        onClick={() =>
+          void addDemoChild()
+            .then((studentId) => router.push(parentHref(studentId)))
+            .catch(() => undefined)
+        }
       >
         Додати тестову дитину
       </Button>

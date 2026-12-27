@@ -575,11 +575,11 @@ const saveResult = (
     durationMs,
   };
   if (!earnsTreasure([...results, ...worksheets])) {
-    addCompletion({ ...base, stickerId: "" });
+    void addCompletion({ ...base, stickerId: "" }).catch(() => undefined);
     return { kind: "try-again" };
   }
   const sticker = nextSticker(player.owned);
-  addCompletion({ ...base, stickerId: sticker.id satisfies StickerId });
+  void addCompletion({ ...base, stickerId: sticker.id satisfies StickerId }).catch(() => undefined);
   const fast =
     lesson.kind === "homework" &&
     isFastHomework(lesson.createdAt, new Date().toISOString(), lesson.dueDate);

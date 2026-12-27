@@ -21,6 +21,19 @@ import type {
   Worksheet,
   WorksheetResult,
 } from "./worksheets";
+import { randomId } from "./random-id";
+import {
+  createBookRow,
+  createChatMessageRow,
+  createCompletionRow,
+  createGroupRow,
+  createLegendaryRow,
+  createLessonRow,
+  createPhotoSubmissionRow,
+  createPracticeRow,
+  createStudentRow,
+} from "./backend/creators";
+import { trackCreate } from "./db-sync";
 
 /*
   The app's state as the screens see it: loaded from the backend after sign-in, and every change
@@ -48,6 +61,8 @@ export type Group = {
   currentLevel: Level;
   targetLevel: Level;
   inviteCode: string;
+  /** The made-up group of the parents' demo child. */
+  isDemo?: boolean;
   createdAt: string;
 };
 
@@ -533,13 +548,17 @@ const readRaw = () => {
   change is pushed back there. Before that it is empty and nothing is saved.
 */
 let remoteState: TeacherState | null = null;
-let pushRemote: ((prev: TeacherState, next: TeacherState) => void) | null =
-  null;
 
-export const enterRemoteMode = (
-  state: TeacherState,
-  push: (prev: TeacherState, next: TeacherState) => void,
-) => {
+type StateUpdate = (state: TeacherState) => TeacherState;
+
+/** Pushes changes to the backend; `confirm` marks rows the backend itself just created as saved. */
+type RemotePusher = ((prev: TeacherState, next: TeacherState) => void) & {
+  confirm?: (update: StateUpdate) => void;
+};
+
+let pushRemote: RemotePusher | null = null;
+
+export const enterRemoteMode = (state: TeacherState, push: RemotePusher) => {
   remoteState = state;
   pushRemote = push;
   listeners.forEach((listener) => listener());
@@ -639,6 +658,21 @@ const writeState = (next: TeacherState) => {
   pushRemote?.(prev, next);
 };
 
+/** Puts rows the backend just created (with their ids) into the screen; nothing is pushed for them. */
+const adoptCreated = (update: StateUpdate) => {
+  if (!remoteState) return;
+  remoteState = update(remoteState);
+  listeners.forEach((listener) => listener());
+  pushRemote?.confirm?.(update);
+};
+
+/** Creates rows on the backend, shows them once saved and reports a failure in the saving status. */
+const createRemote = <T>(create: Promise<T>, adopt: (created: T) => StateUpdate) =>
+  trackCreate(create).then((created) => {
+    adoptCreated(adopt(created));
+    return created;
+  });
+
 /** The current state outside React, for helpers that change one part of it. */
 export const readTeacherState = getSnapshot;
 
@@ -667,50 +701,97 @@ export const useIsClient = () =>
     () => false,
   );
 
-/** Adds ready-made records (e.g. a demo child) to the lists that already exist. */
-export const appendRecords = (
-  extra: Pick<
-    TeacherState,
-    "groups" | "lessons" | "students" | "completions" | "practices" | "feedback"
-  > &
-    Pick<TeacherState, "messages">,
-) => {
-  const current = getSnapshot();
-  writeState({
-    ...current,
-    groups: [...current.groups, ...extra.groups],
-    lessons: [...current.lessons, ...extra.lessons],
-    students: [...current.students, ...extra.students],
-    completions: [...current.completions, ...extra.completions],
-    practices: [...current.practices, ...extra.practices],
-    feedback: [...current.feedback, ...extra.feedback],
-    messages: [...(current.messages ?? []), ...(extra.messages ?? [])],
+export type RecordBatch = Pick<
+  TeacherState,
+  "groups" | "lessons" | "students" | "completions" | "practices" | "feedback"
+> &
+  Pick<TeacherState, "messages">;
+
+type IdMap = Map<string, string>;
+
+const REFERENCE_KEYS = ["groupId", "studentId", "lessonId"] as const;
+
+/** Points a record's group, student and lesson at the ids the backend gave them. */
+const withRealReferences = <T extends object>(item: T, ids: IdMap): T => {
+  const copy = { ...item } as Record<string, unknown>;
+  REFERENCE_KEYS.forEach((key) => {
+    const value = copy[key];
+    if (typeof value === "string" && ids.has(value)) copy[key] = ids.get(value);
   });
+  return copy as T;
 };
 
-const createId = () => crypto.randomUUID();
+/** Creates one kind of record on the backend and remembers placeholder id → real id. */
+const createAll = async <T extends { id: string }>(
+  items: T[],
+  ids: IdMap,
+  create: (item: Omit<T, "id">) => Promise<T>,
+) => {
+  const saved = await Promise.all(
+    items.map(async (item) => {
+      const { id: placeholder, ...rest } = withRealReferences(item, ids);
+      const created = await create(rest as Omit<T, "id">);
+      ids.set(placeholder, created.id);
+      return created;
+    }),
+  );
+  return saved;
+};
 
-const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const withRealNoteStudents = (feedback: LessonFeedback, ids: IdMap): LessonFeedback => ({
+  ...withRealReferences(feedback, ids),
+  studentNotes: feedback.studentNotes?.map((note) => withRealReferences(note, ids)),
+});
 
-const createInviteCode = () =>
-  Array.from(
-    crypto.getRandomValues(new Uint8Array(6)),
-    (byte) => INVITE_ALPHABET[byte % INVITE_ALPHABET.length],
-  ).join("");
+const createBatch = async (batch: RecordBatch, ids: IdMap) => {
+  const groups = await createAll(batch.groups, ids, createGroupRow);
+  const students = await createAll(batch.students, ids, createStudentRow);
+  const lessons = await createAll(batch.lessons, ids, createLessonRow);
+  const [completions, practices, messages] = await Promise.all([
+    createAll(batch.completions, ids, createCompletionRow),
+    createAll(batch.practices, ids, createPracticeRow),
+    createAll(batch.messages ?? [], ids, createChatMessageRow),
+  ]);
+
+  return { groups, students, lessons, completions, practices, messages };
+};
+
+/**
+ * Adds ready-made records (e.g. a demo child) whose ids are only placeholders: the backend creates
+ * them parents first and gives each its id, and every reference is switched to those ids.
+ * Returns placeholder id → real id.
+ */
+export const importRecords = async (batch: RecordBatch): Promise<IdMap> => {
+  const ids: IdMap = new Map();
+  const created = await trackCreate(createBatch(batch, ids));
+
+  adoptCreated((state) => ({
+    ...state,
+    groups: [...state.groups, ...created.groups],
+    students: [...state.students, ...created.students],
+    lessons: [...state.lessons, ...created.lessons],
+    completions: [...state.completions, ...created.completions],
+    practices: [...state.practices, ...created.practices],
+    messages: [...(state.messages ?? []), ...created.messages],
+  }));
+
+  const feedback = batch.feedback.map((item) => withRealNoteStudents(item, ids));
+  const current = getSnapshot();
+  writeState({ ...current, feedback: [...current.feedback, ...feedback] });
+
+  return ids;
+};
+
+const createId = () => randomId();
 
 export type NewGroup = Omit<Group, "id" | "inviteCode" | "createdAt">;
 
-export const addGroup = (input: NewGroup): Group => {
-  const group: Group = {
-    ...input,
-    id: createId(),
-    inviteCode: createInviteCode(),
-    createdAt: new Date().toISOString(),
-  };
-  const state = getSnapshot();
-  writeState({ ...state, groups: [...state.groups, group] });
-  return group;
-};
+/** The backend gives the group its id and invite code. */
+export const addGroup = (input: NewGroup): Promise<Group> =>
+  createRemote(
+    createGroupRow({ ...input, createdAt: new Date().toISOString() }),
+    (group) => (state) => ({ ...state, groups: [...state.groups, group] }),
+  );
 
 export const updateGroup = (id: string, changes: Partial<NewGroup>) => {
   const state = getSnapshot();
@@ -758,16 +839,11 @@ export const updateLesson = (id: string, changes: NewLesson) => {
   });
 };
 
-export const addLesson = (input: NewLesson): Lesson => {
-  const lesson: Lesson = {
-    ...input,
-    id: createId(),
-    createdAt: new Date().toISOString(),
-  };
-  const state = getSnapshot();
-  writeState({ ...state, lessons: [...state.lessons, lesson] });
-  return lesson;
-};
+export const addLesson = (input: NewLesson): Promise<Lesson> =>
+  createRemote(
+    createLessonRow({ ...input, createdAt: new Date().toISOString() }),
+    (lesson) => (state) => ({ ...state, lessons: [...state.lessons, lesson] }),
+  );
 
 /** Puts a photo on the word's card everywhere it is used, or takes it off (null). */
 export const setWordImage = (term: string, image: WordImage | null) => {
@@ -935,14 +1011,18 @@ export const removeBook = (bookId: string) => {
   });
 };
 
+/** The backend gives the teacher's own book its id ("own-…"). */
+export const addBook = (input: Omit<OwnBook, "id" | "createdAt">): Promise<OwnBook> =>
+  createRemote(
+    createBookRow({ ...input, createdAt: new Date().toISOString() }),
+    (book) => (state) => ({ ...state, books: [...state.books, book] }),
+  );
+
 export const saveBook = (book: OwnBook) => {
   const state = getSnapshot();
-  const exists = state.books.some((item) => item.id === book.id);
   writeState({
     ...state,
-    books: exists
-      ? state.books.map((item) => (item.id === book.id ? book : item))
-      : [...state.books, book],
+    books: state.books.map((item) => (item.id === book.id ? book : item)),
   });
 };
 
@@ -972,7 +1052,7 @@ export const saveUnit = (content: Omit<UnitContent, "updatedAt">) => {
   });
 };
 
-export const newId = () => crypto.randomUUID();
+export const newId = () => randomId();
 
 export const saveGrammarTemplate = (template: GrammarBlock) => {
   const state = getSnapshot();
@@ -1005,18 +1085,12 @@ export const unitGrammars = (content?: UnitContent): GrammarBlock[] => {
   return content.grammar.title ? [content.grammar] : [];
 };
 
-export const addStudent = (
-  input: Omit<Student, "id" | "joinedAt">,
-): Student => {
-  const student: Student = {
-    ...input,
-    id: createId(),
-    joinedAt: new Date().toISOString(),
-  };
-  const state = getSnapshot();
-  writeState({ ...state, students: [...state.students, student] });
-  return student;
-};
+/** The backend gives the child their id and personal link. */
+export const addStudent = (input: Omit<Student, "id" | "joinedAt" | "linkToken">): Promise<Student> =>
+  createRemote(
+    createStudentRow({ ...input, joinedAt: new Date().toISOString() }),
+    (student) => (state) => ({ ...state, students: [...state.students, student] }),
+  );
 
 /** Children can change their own name or avatar from the profile. */
 /** Removes a child and everything saved about them: results, practice, legendaries. */
@@ -1050,39 +1124,33 @@ export const updateStudent = (
  */
 export const addCompletion = (
   input: Omit<LessonCompletion, "id" | "finishedAt">,
-): LessonCompletion => {
-  const completion: LessonCompletion = {
-    ...input,
-    id: createId(),
-    finishedAt: new Date().toISOString(),
-  };
-  const state = getSnapshot();
-  const earlierTries = (item: LessonCompletion) =>
+): Promise<LessonCompletion> => {
+  const isEarlierTry = (item: LessonCompletion) =>
     item.studentId === input.studentId &&
     item.lessonId === input.lessonId &&
     item.stickerId === "";
-  writeState({
-    ...state,
-    completions: [
-      ...state.completions.filter((item) => !earlierTries(item)),
-      completion,
-    ],
-  });
-  return completion;
+  const state = getSnapshot();
+  writeState({ ...state, completions: state.completions.filter((item) => !isEarlierTry(item)) });
+
+  return createRemote(
+    createCompletionRow({ ...input, finishedAt: new Date().toISOString() }),
+    (completion) => (current) => ({ ...current, completions: [...current.completions, completion] }),
+  );
 };
 
 export const addPractice = (
   input: Omit<WordPractice, "id" | "finishedAt">,
-): WordPractice => {
-  const practice: WordPractice = {
-    ...input,
-    id: createId(),
-    finishedAt: new Date().toISOString(),
-  };
-  const state = getSnapshot();
-  writeState({ ...state, practices: [...state.practices, practice] });
-  return practice;
-};
+): Promise<WordPractice> =>
+  createRemote(
+    createPracticeRow({ ...input, finishedAt: new Date().toISOString() }),
+    (practice) => (state) => ({ ...state, practices: [...state.practices, practice] }),
+  );
+
+const createLegendaries = (awards: Omit<LegendaryAward, "id">[]) =>
+  createRemote(
+    Promise.all(awards.map(createLegendaryRow)),
+    (saved) => (state) => ({ ...state, legendaries: [...state.legendaries, ...saved] }),
+  );
 
 const ownedLegendaries = (state: TeacherState, studentId: string) =>
   state.legendaries
@@ -1090,19 +1158,16 @@ const ownedLegendaries = (state: TeacherState, studentId: string) =>
     .map((award) => award.legendaryId);
 
 /** Gives one child a random legendary they don't have yet; null when the season is over or they have them all. */
+/** The legendary is picked at once (the screen shows it); the backend saves it right after. */
 export const awardLegendary = (
   input: Omit<LegendaryAward, "id" | "awardedAt" | "legendaryId">,
-): LegendaryAward | null => {
-  const state = getSnapshot();
-  const item = pickLegendary(ownedLegendaries(state, input.studentId));
+): Omit<LegendaryAward, "id"> | null => {
+  const item = pickLegendary(ownedLegendaries(getSnapshot(), input.studentId));
   if (!item) return null;
-  const award: LegendaryAward = {
-    ...input,
-    legendaryId: item.id,
-    id: createId(),
-    awardedAt: new Date().toISOString(),
-  };
-  writeState({ ...state, legendaries: [...state.legendaries, award] });
+
+  const award = { ...input, legendaryId: item.id, awardedAt: new Date().toISOString() };
+  void createLegendaries([award]).catch(() => undefined);
+
   return award;
 };
 
@@ -1130,13 +1195,12 @@ export const addLessonFeedback = (
     groupStudents.length > 0 &&
     Math.random() < LESSON_LEGENDARY_CHANCE;
   const now = new Date().toISOString();
-  const awards: LegendaryAward[] = dropped
+  const awards: Omit<LegendaryAward, "id">[] = dropped
     ? groupStudents.flatMap((student) => {
         const item = pickLegendary(ownedLegendaries(state, student.id));
         return item
           ? [
               {
-                id: createId(),
                 studentId: student.id,
                 groupId: input.groupId,
                 legendaryId: item.id,
@@ -1160,8 +1224,9 @@ export const addLessonFeedback = (
       ...state.feedback.filter((item) => item.lessonId !== input.lessonId),
       feedback,
     ],
-    legendaries: [...state.legendaries, ...awards],
   });
+  if (awards.length > 0) void createLegendaries(awards).catch(() => undefined);
+
   return { feedback, awards };
 };
 
@@ -1191,40 +1256,39 @@ export const submitPhotos = (
     PhotoSubmission,
     "lessonId" | "groupId" | "studentId" | "photoIds"
   >,
-) => {
+): Promise<PhotoSubmission> => {
   const state = getSnapshot();
   const before = state.photoSubmissions.find(
     (item) =>
       item.lessonId === input.lessonId && item.studentId === input.studentId,
   );
-  const submission: PhotoSubmission = {
-    ...input,
-    id: before?.id ?? createId(),
-    submittedAt: new Date().toISOString(),
-    teacherNote: before?.teacherNote,
-  };
+  const submittedAt = new Date().toISOString();
+  if (!before) {
+    return createRemote(
+      createPhotoSubmissionRow({ ...input, submittedAt }),
+      (submission) => (current) => ({
+        ...current,
+        photoSubmissions: [...current.photoSubmissions, submission],
+      }),
+    );
+  }
+
+  const resent: PhotoSubmission = { ...before, ...input, submittedAt, reviewedAt: undefined };
   writeState({
     ...state,
-    photoSubmissions: [
-      ...state.photoSubmissions.filter((item) => item.id !== submission.id),
-      submission,
-    ],
+    photoSubmissions: state.photoSubmissions.map((item) => (item.id === before.id ? resent : item)),
   });
-  return submission;
+
+  return Promise.resolve(resent);
 };
 
 export const sendChatMessage = (
   input: Omit<ChatMessage, "id" | "sentAt" | "readAt">,
-): ChatMessage => {
-  const message: ChatMessage = {
-    ...input,
-    id: createId(),
-    sentAt: new Date().toISOString(),
-  };
-  const state = getSnapshot();
-  writeState({ ...state, messages: [...(state.messages ?? []), message] });
-  return message;
-};
+): Promise<ChatMessage> =>
+  createRemote(
+    createChatMessageRow({ ...input, sentAt: new Date().toISOString() }),
+    (message) => (state) => ({ ...state, messages: [...(state.messages ?? []), message] }),
+  );
 
 /** `reader` opened the chat about this child: the other side's messages count as read. */
 export const markChatRead = (studentId: string, reader: ChatAuthor) => {
